@@ -4,8 +4,8 @@ import { isOrnamentId, type OrnamentId } from "@/lib/ornaments";
 
 interface WishRow {
   id: number;
-  nickname: string;
-  message: string;
+  nickname: string | null;
+  message: string | null;
   ornament: string;
   photo_url: string | null;
   created_at: string | Date;
@@ -31,12 +31,24 @@ async function initSchema(): Promise<void> {
   await sql`
     CREATE TABLE IF NOT EXISTS wishes (
       id SERIAL PRIMARY KEY,
-      nickname VARCHAR(50) NOT NULL,
-      message TEXT NOT NULL,
+      nickname VARCHAR(50) NOT NULL DEFAULT '',
+      message TEXT NOT NULL DEFAULT '',
       ornament VARCHAR(32) NOT NULL DEFAULT 'red-bauble',
       photo_url TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  // Keep older installs compatible with optional nickname and message fields.
+  await sql`
+    ALTER TABLE wishes
+    ALTER COLUMN nickname DROP NOT NULL,
+    ALTER COLUMN nickname SET DEFAULT ''
+  `;
+  await sql`
+    ALTER TABLE wishes
+    ALTER COLUMN message DROP NOT NULL,
+    ALTER COLUMN message SET DEFAULT ''
   `;
 
   // Seed the tree on the very first visit so it is never empty.
@@ -59,7 +71,7 @@ async function initSchema(): Promise<void> {
         ),
         (
           '冬日小鹿',
-          '踏着雪来啦～愿 Cody 被温柔包围，每个愿望都悄悄发芽。',
+          '踏着雪来啦～愿你被温柔包围，每个愿望都悄悄发芽。',
           'aurora',
           NULL::text,
           NOW() - INTERVAL '9 minutes'
@@ -89,8 +101,8 @@ function ensureSchema(): Promise<void> {
 function toWish(row: WishRow): Wish {
   return {
     id: Number(row.id),
-    nickname: row.nickname,
-    message: row.message,
+    nickname: row.nickname ?? "",
+    message: row.message ?? "",
     ornament: isOrnamentId(row.ornament) ? row.ornament : "red-bauble",
     photoUrl: row.photo_url || null,
     createdAt: new Date(row.created_at).toISOString(),
@@ -119,7 +131,7 @@ export async function createWish(input: {
   const sql = getSql();
   const rows = (await sql`
     INSERT INTO wishes (nickname, message, ornament, photo_url)
-    VALUES (${input.nickname}, ${input.message}, ${input.ornament}, ${input.photoUrl})
+    VALUES (${input.nickname ?? ""}, ${input.message ?? ""}, ${input.ornament}, ${input.photoUrl})
     RETURNING id, nickname, message, ornament, photo_url, created_at
   `) as WishRow[];
   if (!rows[0]) {

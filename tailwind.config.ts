@@ -54,10 +54,15 @@ const config: Config = {
         glow: "0 0 30px rgba(232, 180, 90, 0.35)",
         "glow-lg": "0 0 60px rgba(232, 180, 90, 0.45)",
         card: "0 18px 40px -18px rgba(0, 0, 0, 0.8)",
+        warm: "0 18px 40px -18px rgba(74, 44, 12, 0.55)",
+        "warm-lg": "0 26px 60px -20px rgba(74, 44, 12, 0.65)",
       },
       animation: {
         "fade-in": "fadeIn 0.3s ease-out both",
+        "fade-out": "fadeOut 0.18s ease-in both",
         "scale-in": "scaleIn 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.15) both",
+        "scale-out": "scaleOut 0.18s ease-in both",
+        "view-in": "viewIn 0.4s cubic-bezier(0.22, 0.9, 0.3, 1) both",
         float: "float 6s ease-in-out infinite",
         toast: "toastIn 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.2) both",
       },
@@ -66,8 +71,20 @@ const config: Config = {
           from: { opacity: "0" },
           to: { opacity: "1" },
         },
+        fadeOut: {
+          from: { opacity: "1" },
+          to: { opacity: "0" },
+        },
         scaleIn: {
           from: { opacity: "0", transform: "translateY(18px) scale(0.96)" },
+          to: { opacity: "1", transform: "translateY(0) scale(1)" },
+        },
+        scaleOut: {
+          from: { opacity: "1", transform: "translateY(0) scale(1)" },
+          to: { opacity: "0", transform: "translateY(12px) scale(0.97)" },
+        },
+        viewIn: {
+          from: { opacity: "0", transform: "translateY(12px) scale(0.995)" },
           to: { opacity: "1", transform: "translateY(0) scale(1)" },
         },
         float: {

@@ -9,7 +9,8 @@ import {
   type FormEvent,
 } from "react";
 import { ImagePlus, LoaderCircle, Sparkles, X } from "lucide-react";
-import Modal from "@/components/Modal";
+import FadeImage from "@/components/FadeImage";
+import Modal, { useModalClose } from "@/components/Modal";
 import OrnamentIcon from "@/components/OrnamentIcon";
 import { compressImage } from "@/lib/image";
 import { ORNAMENTS, type OrnamentId } from "@/lib/ornaments";
@@ -21,6 +22,14 @@ interface AddWishModalProps {
 }
 
 type UploadStage = "idle" | "photo" | "wish";
+
+const QUICK_BLESSINGS = [
+  { emoji: "🎄", text: "圣诞快乐" },
+  { emoji: "✨", text: "平安喜乐" },
+  { emoji: "❄️", text: "冬日好运" },
+  { emoji: "🎁", text: "岁岁欢喜" },
+  { emoji: "🦌", text: "愿你被温柔以待" },
+];
 
 export default function AddWishModal({
   onClose,
@@ -39,6 +48,7 @@ export default function AddWishModal({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const requestClose = useModalClose();
 
   const updatePreview = (url: string | null) => {
     if (previewUrlRef.current) {
@@ -117,20 +127,16 @@ export default function AddWishModal({
     const trimmedNickname = nickname.trim();
     const trimmedMessage = message.trim();
 
-    if (!trimmedNickname) {
-      setError("请填写你的昵称");
-      return;
-    }
     if (trimmedNickname.length > 30) {
       setError("昵称最多 30 个字符");
       return;
     }
-    if (!trimmedMessage) {
-      setError("写下一句圣诞祝福吧");
-      return;
-    }
     if (trimmedMessage.length > 280) {
       setError("祝福最多 280 个字符");
+      return;
+    }
+    if (!trimmedMessage && !compressedPhoto) {
+      setError("写一句祝福，或传一张照片就可以挂上树啦 ✨");
       return;
     }
 
@@ -201,7 +207,7 @@ export default function AddWishModal({
     >
       <button
         type="button"
-        onClick={onClose}
+        onClick={requestClose}
         disabled={uploading}
         aria-label="关闭"
         className="absolute right-3 top-3 z-20 grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-[#081226]/80 text-white/60 backdrop-blur-md transition hover:border-gold-300/30 hover:text-gold-200 disabled:opacity-40"
@@ -234,7 +240,7 @@ export default function AddWishModal({
               htmlFor="nickname"
               className="mb-1.5 flex items-center justify-between text-xs text-gold-100/80"
             >
-              <span>昵称</span>
+              <span>昵称（可选）</span>
               <span className="tabular-nums text-[10px] text-white/30">
                 {nickname.length}/30
               </span>
@@ -245,7 +251,7 @@ export default function AddWishModal({
               value={nickname}
               onChange={(event) => setNickname(event.target.value)}
               maxLength={30}
-              placeholder="小明"
+              placeholder="留空也可以，做一颗匿名小星星"
               autoComplete="nickname"
               className="field"
             />
@@ -256,7 +262,7 @@ export default function AddWishModal({
               htmlFor="message"
               className="mb-1.5 flex items-center justify-between text-xs text-gold-100/80"
             >
-              <span>圣诞祝福</span>
+              <span>圣诞祝福（可选）</span>
               <span className="tabular-nums text-[10px] text-white/30">
                 {message.length}/280
               </span>
@@ -268,9 +274,24 @@ export default function AddWishModal({
               onChange={(event) => setMessage(event.target.value)}
               maxLength={280}
               rows={4}
-              placeholder="写下你想送给 Cody 的圣诞祝福…"
+              placeholder="写下想送给这个冬天的祝福…"
               className="field resize-none leading-relaxed"
             />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {QUICK_BLESSINGS.map((blessing) => (
+                <button
+                  type="button"
+                  key={blessing.text}
+                  onClick={() => {
+                    setMessage(`${blessing.emoji} ${blessing.text}`);
+                    setError(null);
+                  }}
+                  className="rounded-full border border-gold-300/20 bg-gold-300/[0.06] px-2.5 py-1 text-[11px] text-gold-100/80 transition hover:border-gold-300/45 hover:bg-gold-300/15 hover:text-gold-100 active:scale-95"
+                >
+                  {blessing.emoji} {blessing.text}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>
@@ -310,7 +331,7 @@ export default function AddWishModal({
 
           <div>
             <p className="mb-2 text-xs text-gold-100/80">
-              添加一张照片 <span className="text-white/30">（可选）</span>
+              添加一张照片 <span className="text-white/30">（可选，照片也可以是一份祝福）</span>
             </p>
             <div
               role="button"
@@ -334,7 +355,7 @@ export default function AddWishModal({
               {preview ? (
                 <div className="flex w-full items-center gap-3 text-left">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <FadeImage
                     src={preview}
                     alt="照片预览"
                     className="h-20 w-20 shrink-0 rounded-xl object-cover"

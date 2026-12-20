@@ -40,23 +40,14 @@ export async function POST(request: Request) {
       typeof data.nickname === "string" ? data.nickname.trim() : "";
     const message =
       typeof data.message === "string" ? data.message.trim() : "";
-    const ornament = data.ornament;
+    const ornament = isOrnamentId(data.ornament) ? data.ornament : "red-bauble";
     const rawPhotoUrl = data.photoUrl ?? data.photo_url;
 
-    if (!nickname) {
-      return json({ error: "请填写你的昵称" }, 400);
-    }
     if (nickname.length > 30) {
       return json({ error: "昵称最多 30 个字符" }, 400);
     }
-    if (!message) {
-      return json({ error: "写下一句圣诞祝福吧" }, 400);
-    }
     if (message.length > 280) {
       return json({ error: "祝福最多 280 个字符" }, 400);
-    }
-    if (!isOrnamentId(ornament)) {
-      return json({ error: "请选择一颗挂饰" }, 400);
     }
 
     let photoUrl: string | null = null;
@@ -74,6 +65,13 @@ export async function POST(request: Request) {
       } catch {
         return json({ error: "照片地址无效" }, 400);
       }
+    }
+
+    if (!message && !photoUrl) {
+      return json(
+        { error: "写一句祝福，或传一张照片就可以挂上树啦 ✨" },
+        400,
+      );
     }
 
     const wish = await createWish({

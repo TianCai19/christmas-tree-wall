@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import AddWishModal from "@/components/AddWishModal";
+import CelebrationOverlay from "@/components/CelebrationOverlay";
 import Dock, { type View } from "@/components/Dock";
 import Header from "@/components/Header";
 import Toast from "@/components/Toast";
 import TreeCanvas from "@/components/TreeCanvas";
 import WallGallery from "@/components/WallGallery";
 import WishDetailModal from "@/components/WishDetailModal";
+import { displayName } from "@/lib/displayName";
+import { MusicBox } from "@/lib/music";
 import type { Wish } from "@/types";
 
 export default function Home() {
@@ -20,7 +23,11 @@ export default function Home() {
   const [selected, setSelected] = useState<Wish | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [musicOn, setMusicOn] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
+  const [focusWishId, setFocusWishId] = useState<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const musicRef = useRef<MusicBox | null>(null);
 
   const loadWishes = useCallback(async (silent = false) => {
     if (!silent) {
@@ -79,9 +86,38 @@ export default function Home() {
     };
   }, [toast]);
 
+  useEffect(() => {
+    return () => {
+      musicRef.current?.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!focusWishId) return;
+    const timer = window.setTimeout(() => setFocusWishId(null), 5200);
+    return () => window.clearTimeout(timer);
+  }, [focusWishId]);
+
   const showToast = useCallback((message: string) => {
     setToast(message);
   }, []);
+
+  const toggleMusic = useCallback(async () => {
+    try {
+      if (!musicRef.current) {
+        musicRef.current = new MusicBox();
+      }
+      if (musicOn) {
+        musicRef.current.stop();
+        setMusicOn(false);
+      } else {
+        await musicRef.current.start();
+        setMusicOn(true);
+      }
+    } catch {
+      setMusicOn(false);
+    }
+  }, [musicOn]);
 
   const handleCreated = useCallback(
     (wish: Wish) => {
@@ -91,7 +127,9 @@ export default function Home() {
       ].slice(0, 200));
       setAddOpen(false);
       setView("tree");
-      showToast(`🎄 ${wish.nickname} 的祝福已挂上枝头`);
+      setFocusWishId(wish.id);
+      setBurstKey((key) => key + 1);
+      showToast(`🎄 ${displayName(wish)} 的祝福已挂上枝头`);
     },
     [showToast],
   );
@@ -106,7 +144,9 @@ export default function Home() {
         count={wishes.length}
         loading={loading}
         refreshing={refreshing}
+        musicOn={musicOn}
         onRefresh={() => void loadWishes()}
+        onToggleMusic={() => void toggleMusic()}
       />
 
       {loadError && (
@@ -123,15 +163,21 @@ export default function Home() {
       )}
 
       <main className="relative z-10 min-h-0 flex-1">
-        {view === "tree" ? (
-          <TreeCanvas wishes={wishes} onSelect={(wish) => setSelected(wish)} />
-        ) : (
-          <WallGallery
-            wishes={wishes}
-            loading={loading}
-            onSelect={(wish) => setSelected(wish)}
-          />
-        )}
+        <div key={view} className="h-full animate-view-in">
+          {view === "tree" ? (
+            <TreeCanvas
+              wishes={wishes}
+              focusWishId={focusWishId}
+              onSelect={(wish) => setSelected(wish)}
+            />
+          ) : (
+            <WallGallery
+              wishes={wishes}
+              loading={loading}
+              onSelect={(wish) => setSelected(wish)}
+            />
+          )}
+        </div>
 
         {view === "tree" && loading && (
           <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center">
@@ -164,6 +210,7 @@ export default function Home() {
       )}
 
       {toast && <Toast message={toast} />}
+      <CelebrationOverlay burstKey={burstKey} />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import type { Wish } from "@/types";
 interface TreeCanvasProps {
   wishes: Wish[];
   onSelect: (wish: Wish) => void;
+  focusWishId?: number | null;
   className?: string;
 }
 
@@ -63,6 +64,28 @@ interface Hit {
   y: number;
   radius: number;
   wish: Wish;
+}
+
+interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: number;
+}
+
+interface Flurry {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  phase: number;
 }
 
 const TAU = Math.PI * 2;
@@ -499,6 +522,7 @@ function createBokeh(count: number): Bokeh[] {
 export default function TreeCanvas({
   wishes,
   onSelect,
+  focusWishId = null,
   className = "",
 }: TreeCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -508,6 +532,11 @@ export default function TreeCanvas({
   const imageCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
   const particleCountRef = useRef(0);
   const onSelectRef = useRef(onSelect);
+  const magicRef = useRef<() => void>(() => {});
+  const angleRef = useRef(-0.4);
+  const targetAngleRef = useRef<number | null>(null);
+  const focusWishIdRef = useRef<number | null>(null);
+  const focusStartedAtRef = useRef(0);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -562,6 +591,10 @@ export default function TreeCanvas({
     let reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
+    let sparks: Spark[] = [];
+    let flurries: Flurry[] = [];
+    let glowWaveStart = -1;
+    let starMagicAt = -1;
 
     let hits: Hit[] = [];
     let order: number[] = [];
@@ -576,6 +609,52 @@ export default function TreeCanvas({
     let bgGradient: CanvasGradient | null = null;
     let topGlow: CanvasGradient | null = null;
     let bottomFade: CanvasGradient | null = null;
+
+    const getStarPosition = () => ({
+      x: centerX,
+      y: centerY + (-1.72 - TREE_CENTER_Y) * scale,
+      radius: Math.max(26, scale * 0.19),
+    });
+
+    const triggerStarMagic = () => {
+      const star = getStarPosition();
+      glowWaveStart = performance.now();
+      starMagicAt = glowWaveStart;
+
+      if (reducedMotion) return;
+
+      for (let i = 0; i < 120; i += 1) {
+        const angle = Math.random() * TAU;
+        const speed = 70 + Math.random() * 260;
+        const maxLife = 0.8 + Math.random() * 0.9;
+        sparks.push({
+          x: star.x + (Math.random() - 0.5) * 12,
+          y: star.y + (Math.random() - 0.5) * 12,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 50,
+          life: maxLife,
+          maxLife,
+          size: 6 + Math.random() * 16,
+          color: Math.random() < 0.7 ? 1 : Math.random() < 0.5 ? 0 : 2,
+        });
+      }
+
+      for (let i = 0; i < 55; i += 1) {
+        const maxLife = 1.6 + Math.random() * 1.2;
+        flurries.push({
+          x: centerX + (Math.random() - 0.5) * scale * 1.9,
+          y: centerY - scale * 1.15 + Math.random() * scale * 0.4,
+          vx: (Math.random() - 0.5) * 50,
+          vy: 30 + Math.random() * 70,
+          life: maxLife,
+          maxLife,
+          size: 3 + Math.random() * 7,
+          phase: Math.random() * TAU,
+        });
+      }
+    };
+
+    magicRef.current = triggerStarMagic;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -593,9 +672,9 @@ export default function TreeCanvas({
       sizeScale = Math.max(0.72, Math.min(1.15, Math.min(width, height) / 430));
 
       bgGradient = context.createLinearGradient(0, 0, 0, height);
-      bgGradient.addColorStop(0, "#050b18");
-      bgGradient.addColorStop(0.5, "#081226");
-      bgGradient.addColorStop(1, "#050a16");
+      bgGradient.addColorStop(0, "#071019");
+      bgGradient.addColorStop(0.5, "#0a1a1f");
+      bgGradient.addColorStop(1, "#060d14");
 
       topGlow = context.createRadialGradient(
         width * 0.5,
@@ -612,6 +691,98 @@ export default function TreeCanvas({
       bottomFade = context.createLinearGradient(0, height * 0.68, 0, height);
       bottomFade.addColorStop(0, "rgba(5, 10, 22, 0)");
       bottomFade.addColorStop(1, "rgba(5, 10, 22, 0.88)");
+    };
+
+    const drawSparks = (dt: number) => {
+      if (sparks.length === 0) return;
+
+      context.globalCompositeOperation = "lighter";
+      for (const spark of sparks) {
+        spark.life -= dt;
+        if (spark.life <= 0) continue;
+        spark.vy += 150 * dt;
+        spark.x += spark.vx * dt;
+        spark.y += spark.vy * dt;
+
+        context.globalAlpha = Math.max(0, spark.life / spark.maxLife);
+        context.drawImage(
+          particleSprites[spark.color],
+          spark.x - spark.size / 2,
+          spark.y - spark.size / 2,
+          spark.size,
+          spark.size,
+        );
+      }
+      context.globalAlpha = 1;
+      context.globalCompositeOperation = "source-over";
+      sparks = sparks.filter((spark) => spark.life > 0);
+    };
+
+    const drawFlurries = (dt: number, time: number) => {
+      if (flurries.length === 0) return;
+
+      context.globalCompositeOperation = "lighter";
+      for (const flake of flurries) {
+        flake.life -= dt;
+        if (flake.life <= 0) continue;
+        flake.vy += 25 * dt;
+        flake.vx += Math.sin(time * 5 + flake.phase) * 55 * dt;
+        flake.x += flake.vx * dt;
+        flake.y += flake.vy * dt;
+
+        context.globalAlpha = Math.min(
+          0.85,
+          (flake.life / flake.maxLife) * 0.9,
+        );
+        context.drawImage(
+          snowSprite,
+          flake.x - flake.size / 2,
+          flake.y - flake.size / 2,
+          flake.size,
+          flake.size,
+        );
+      }
+      context.globalAlpha = 1;
+      context.globalCompositeOperation = "source-over";
+      flurries = flurries.filter((flake) => flake.life > 0);
+    };
+
+    const drawGlowWave = (timeMs: number) => {
+      if (glowWaveStart < 0) return;
+
+      const elapsed = timeMs - glowWaveStart;
+      if (elapsed > 1700) {
+        glowWaveStart = -1;
+        return;
+      }
+
+      const progress = elapsed / 1700;
+      const y =
+        centerY + (TREE_TOP - TREE_CENTER_Y + progress * TREE_HEIGHT) * scale;
+      const bandHeight = Math.max(60, scale * 0.42);
+      const fade = Math.sin(Math.min(1, progress) * Math.PI);
+
+      context.globalCompositeOperation = "lighter";
+      context.save();
+      context.translate(centerX, y);
+      context.scale(1, bandHeight / (scale * 2.2));
+      const wave = context.createRadialGradient(
+        0,
+        0,
+        0,
+        0,
+        0,
+        scale * 1.15,
+      );
+      wave.addColorStop(0, `rgba(255, 226, 160, ${0.26 * fade})`);
+      wave.addColorStop(0.55, `rgba(255, 226, 160, ${0.12 * fade})`);
+      wave.addColorStop(1, "rgba(255, 226, 160, 0)");
+      context.fillStyle = wave;
+      context.beginPath();
+      context.arc(0, 0, scale * 1.15, 0, TAU);
+      context.fill();
+      context.globalCompositeOperation = "source-over";
+      context.restore();
     };
 
     const updateSnow = (time: number, dt: number) => {
@@ -864,7 +1035,10 @@ export default function TreeCanvas({
     const drawStar = (time: number) => {
       const x = centerX;
       const y = centerY + (-1.72 - TREE_CENTER_Y) * scale;
-      const pulse = 1 + (reducedMotion ? 0 : 0.06 * Math.sin(time * 2.2));
+      const magicPulse =
+        starMagicAt > 0 ? 0.2 * Math.exp(-(performance.now() - starMagicAt) / 380) : 0;
+      const pulse =
+        1 + (reducedMotion ? 0 : 0.06 * Math.sin(time * 2.2)) + magicPulse;
       const size = Math.max(26, scale * 0.19) * pulse;
 
       context.globalCompositeOperation = "lighter";
@@ -934,9 +1108,18 @@ export default function TreeCanvas({
       const dt = Math.min(0.05, Math.max(0, (timeMs - lastFrame) / 1000));
       lastFrame = timeMs;
 
-      if (!dragging && timeMs - lastInteraction > 1400) {
+      if (!dragging && targetAngleRef.current !== null) {
+        const target = targetAngleRef.current;
+        angle += (target - angle) * Math.min(1, dt * 5.5);
+        lastInteraction = timeMs;
+        if (Math.abs(target - angle) < 0.012) {
+          angle = target;
+          targetAngleRef.current = null;
+        }
+      } else if (!dragging && timeMs - lastInteraction > 1400) {
         angle += dt * (reducedMotion ? 0.03 : 0.16);
       }
+      angleRef.current = angle;
 
       updateSnow(time, dt);
       hits = [];
@@ -1087,13 +1270,18 @@ export default function TreeCanvas({
             const pulse = 1 + 0.07 * Math.sin(time * 2.1 + item.phase);
             const size = 56 * sizeScale * perspective * pulse;
             if (item.sprite) {
+              const sway = Math.sin(time * 1.3 + item.phase) * 0.055;
+              context.save();
+              context.translate(x, y);
+              context.rotate(sway);
               context.drawImage(
                 item.sprite,
-                x - size / 2,
-                y - size / 2,
+                -size / 2,
+                -size / 2,
                 size,
                 size,
               );
+              context.restore();
             }
             hits.push({
               x,
@@ -1108,8 +1296,86 @@ export default function TreeCanvas({
       context.globalAlpha = 1;
       context.globalCompositeOperation = "source-over";
 
+      drawGlowWave(timeMs);
+
+      const focusId = focusWishIdRef.current;
+      if (focusId !== null) {
+        const focusElapsed = timeMs - focusStartedAtRef.current;
+        const focusIndex = items.findIndex(
+          (entry) => entry.wish.id === focusId,
+        );
+
+        if (focusElapsed > 5000) {
+          focusWishIdRef.current = null;
+        } else if (focusIndex >= 0) {
+          const focusX = itemScreenX[focusIndex];
+          const focusY = itemScreenY[focusIndex];
+          const focusPerspective = itemPerspective[focusIndex];
+          const focusRadius =
+            Math.max(28, (items[focusIndex].isCard ? 40 : 34) * sizeScale) *
+            focusPerspective;
+          const focusPulse = 0.5 + 0.5 * Math.sin(time * 5);
+
+          context.globalCompositeOperation = "lighter";
+          const ring = context.createRadialGradient(
+            focusX,
+            focusY,
+            focusRadius * 0.5,
+            focusX,
+            focusY,
+            focusRadius * 1.8,
+          );
+          ring.addColorStop(
+            0,
+            `rgba(255, 236, 180, ${0.22 + focusPulse * 0.18})`,
+          );
+          ring.addColorStop(
+            0.55,
+            `rgba(242, 212, 146, ${0.12 + focusPulse * 0.1})`,
+          );
+          ring.addColorStop(1, "rgba(242, 212, 146, 0)");
+          context.fillStyle = ring;
+          context.beginPath();
+          context.arc(focusX, focusY, focusRadius * 1.8, 0, TAU);
+          context.fill();
+
+          context.strokeStyle = `rgba(255, 245, 210, ${
+            0.35 + focusPulse * 0.35
+          })`;
+          context.lineWidth = 1.5;
+          context.beginPath();
+          context.arc(
+            focusX,
+            focusY,
+            focusRadius * (1.05 + focusPulse * 0.12),
+            0,
+            TAU,
+          );
+          context.stroke();
+
+          context.fillStyle = "rgba(255, 250, 225, 0.9)";
+          for (let i = 0; i < 6; i += 1) {
+            const sparkleAngle = time * 1.4 + (i * TAU) / 6;
+            const distance =
+              focusRadius * (1.5 + 0.25 * Math.sin(time * 2 + i));
+            context.beginPath();
+            context.arc(
+              focusX + Math.cos(sparkleAngle) * distance,
+              focusY + Math.sin(sparkleAngle) * distance,
+              2,
+              0,
+              TAU,
+            );
+            context.fill();
+          }
+          context.globalCompositeOperation = "source-over";
+        }
+      }
+
       drawStar(time);
       drawSnow(1);
+      drawSparks(dt);
+      drawFlurries(dt, time);
 
       if (bottomFade) {
         context.fillStyle = bottomFade;
@@ -1131,9 +1397,17 @@ export default function TreeCanvas({
       return null;
     };
 
+    const isStarHit = (x: number, y: number): boolean => {
+      const star = getStarPosition();
+      return (
+        Math.hypot(x - star.x, y - star.y) <= Math.max(30, star.radius * 1.25)
+      );
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType === "mouse" && event.button !== 0) return;
       event.preventDefault();
+      targetAngleRef.current = null;
       dragging = true;
       downX = event.clientX;
       downY = event.clientY;
@@ -1155,10 +1429,9 @@ export default function TreeCanvas({
       if (now - hoverCheckAt > 80) {
         hoverCheckAt = now;
         const rect = canvas.getBoundingClientRect();
-        canvas.style.cursor = hitTest(
-          event.clientX - rect.left,
-          event.clientY - rect.top,
-        )
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        canvas.style.cursor = isStarHit(x, y) || hitTest(x, y)
           ? "pointer"
           : "grab";
       }
@@ -1177,9 +1450,17 @@ export default function TreeCanvas({
 
       if (Math.hypot(event.clientX - downX, event.clientY - downY) < 8) {
         const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+
+        if (isStarHit(x, y)) {
+          triggerStarMagic();
+          return;
+        }
+
         const wish = hitTest(
-          event.clientX - rect.left,
-          event.clientY - rect.top,
+          x,
+          y,
         );
         if (wish) {
           onSelectRef.current(wish);
@@ -1219,6 +1500,7 @@ export default function TreeCanvas({
 
     return () => {
       cancelAnimationFrame(animationFrame);
+      magicRef.current = () => {};
       observer.disconnect();
       media.removeEventListener?.("change", onMotionChange);
       canvas.removeEventListener("pointerdown", onPointerDown);
@@ -1286,6 +1568,27 @@ export default function TreeCanvas({
     itemsRef.current = nextItems;
   }, [wishes]);
 
+  useEffect(() => {
+    if (!focusWishId) {
+      focusWishIdRef.current = null;
+      return;
+    }
+
+    const item = itemsRef.current.find(
+      (entry) => entry.wish.id === focusWishId,
+    );
+    if (!item) return;
+
+    focusWishIdRef.current = focusWishId;
+    focusStartedAtRef.current = performance.now();
+
+    const target = Math.PI / 2 - Math.atan2(item.z, item.x);
+    const current = angleRef.current;
+    const delta =
+      ((((target - current + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+    targetAngleRef.current = current + delta;
+  }, [focusWishId]);
+
   return (
     <div
       ref={containerRef}
@@ -1297,8 +1600,16 @@ export default function TreeCanvas({
         aria-label="可旋转的 3D 圣诞树，轻触挂饰或照片卡片可以查看祝福"
         className="block h-full w-full cursor-grab touch-none select-none"
       />
+      <button
+        type="button"
+        onClick={() => magicRef.current()}
+        aria-label="撒一场星光"
+        className="absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full border border-gold-300/25 bg-[#0a152c]/75 px-3 py-2 text-[11px] font-medium text-gold-100 shadow-glow backdrop-blur-md transition hover:border-gold-300/50 hover:text-gold-200 active:scale-95 sm:right-5 sm:top-4"
+      >
+        ✨ 撒星光
+      </button>
       <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-[10px] tracking-[0.22em] text-white/30">
-        拖动旋转 · 轻触挂饰
+        拖动旋转 · 轻触挂饰 · 点星星撒星光
       </p>
     </div>
   );

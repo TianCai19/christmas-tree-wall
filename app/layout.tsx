@@ -2,22 +2,29 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "圣诞祝福树 · Christmas Blessing Tree",
+  title: "大家的圣诞树 · 公开圣诞祝福树",
   description:
-    "把祝福和照片挂上发光的 3D 圣诞树，和 Cody 一起点亮这个冬天。",
-  keywords: ["圣诞树", "祝福", "Christmas", "blessing", "photo wall"],
+    "把祝福和照片挂上发光的 3D 圣诞树，和大家一起点亮这个冬天。",
+  keywords: [
+    "圣诞树",
+    "祝福",
+    "公开圣诞树",
+    "Christmas",
+    "blessing",
+    "photo wall",
+  ],
   openGraph: {
-    title: "圣诞祝福树 · Christmas Blessing Tree",
+    title: "大家的圣诞树 · 公开圣诞祝福树",
     description:
-      "把祝福和照片挂上发光的 3D 圣诞树，和 Cody 一起点亮这个冬天。",
+      "把祝福和照片挂上发光的 3D 圣诞树，和大家一起点亮这个冬天。",
     type: "website",
     locale: "zh_CN",
   },
   twitter: {
     card: "summary",
-    title: "圣诞祝福树 · Christmas Blessing Tree",
+    title: "大家的圣诞树 · 公开圣诞祝福树",
     description:
-      "把祝福和照片挂上发光的 3D 圣诞树，和 Cody 一起点亮这个冬天。",
+      "把祝福和照片挂上发光的 3D 圣诞树，和大家一起点亮这个冬天。",
   },
 };
 
